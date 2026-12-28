@@ -1,0 +1,12 @@
+<div id="preflight" hidden>
+  <h1>Проверка XML до выгрузки</h1>
+  <section><h2>Учебная предпроверка · только чтение</h2>
+    <p>Проверяет структуру, версию, коды по учебным правилам, дубликаты и сумму. Данные не отправляются, исходный файл не изменяется.</p>
+    <p><strong style="font-size:15px;color:#963519">Не рабочая бухгалтерская проверка.</strong> Поддерживается только вымышленная открытая схема CARDINAL Training. Для реального обмена нужны официальные форматы именно вашей системы и бухгалтерское подтверждение. Коды из примеров не применять на практике.</p>
+    <div class="grid"><label>Версия учебного профиля<select id="pfVersion"><option>1.0</option><option>1.1</option></select></label><label>Открыть учебный XML (UTF-8, до 1 МБ)<input type="file" id="pfFile" accept=".xml,application/xml,text/xml"></label></div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px"><button class="primary" id="pfvalid">Корректный пример</button><button id="pferror">Пример с ошибкой</button><button id="pfunknown">Неизвестное правило</button><button id="pfReset">Очистить результат</button></div>
+    <p id="pfAlert" role="alert" style="color:#963519"></p>
+  </section>
+  <section id="pfResult" hidden aria-live="polite"><h2 id="pfTitle"></h2><p id="pfSummary"></p><div class="scroll"><table style="white-space:normal"><thead><tr><th>Статус</th><th>Поле</th><th>Причина</th><th>Получено</th><th>Ожидание</th><th>Правило</th></tr></thead><tbody id="pfIssues"></tbody></table></div><button id="pfDownload" disabled>Скачать отчёт JSON</button></section>
+  <style>#preflight th,#preflight td{text-align:left;white-space:normal;overflow-wrap:anywhere;vertical-align:top}#preflight table{min-width:650px;font-size:13px}#pfTitle[data-status=valid]{color:#086554}#pfTitle[data-status=invalid]{color:#963519}#pfTitle[data-status=unconfirmed]{color:#865f0b}#preflight .grid{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}@media(max-width:680px){#preflight table{min-width:0}#preflight table,#preflight tbody,#preflight tr,#preflight td{display:block;width:100%}#preflight thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(100%)}#preflight tr{background:#edf5f2;border-radius:10px;padding:8px;margin:6px 0}#preflight td{padding:5px;border:0}#preflight td[data-label]::before{content:attr(data-label) ": ";font-weight:700;color:#163336}} </style>
+</div>

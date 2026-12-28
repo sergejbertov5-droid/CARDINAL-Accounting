@@ -1,0 +1,412 @@
+<!doctype html><html lang=ru><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'"><title>CARDINAL · Остатки дня</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f4;color:#163336;font:15px/1.5 system-ui}main,header{max-width:1120px;margin:auto;padding:20px}header{font-weight:750;letter-spacing:2px;border-bottom:1px solid #ccd8d4}small,p,label{color:#536b6b;letter-spacing:0;font-weight:400}small{float:right}h1{font-size:clamp(28px,5vw,43px);letter-spacing:-1.6px;margin:12px 0}section{background:white;border:1px solid #dfe6e2;padding:22px;border-radius:16px;margin:14px 0}h2{font-size:19px;margin:0 0 12px}button,input,select,textarea,.pick{font:inherit;border:1px solid #bdceca;background:white;color:inherit;padding:10px;border-radius:8px;max-width:100%}button,.pick{cursor:pointer;display:inline-block;font-weight:600;margin:3px 0}.pick,.primary{background:#086554;color:white;border-color:#086554}button:hover,.pick:hover{filter:brightness(.93)}textarea{width:100%}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}select{display:block;width:100%}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}td,th{padding:10px;text-align:right;white-space:nowrap;border-bottom:1px solid #dce5e2}td:first-child,th:first-child{text-align:left}th,tr:last-child{background:#edf5f2}strong{font-size:30px;color:#086554}#msg,.bad{color:#983f20;white-space:pre-line}.scroll{overflow:auto}summary{cursor:pointer;padding:9px 0}
+</style><header>CARDINAL <small>0.9 + XML Preflight · Учебная копия</small></header><main><style>nav{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}nav button[aria-pressed=true]{background:#163336;color:white}#hero{background:#123d3a;color:white}#hero p{color:#d1e8df}#hero button{color:#153b39}#hero h1{line-height:1.15}#answer{font-size:18px;font-weight:600;color:#b9efcc}#monthly td,#payroll td{font-size:14px}td{font-variant-numeric:tabular-nums}summary{font-weight:600}#problem{white-space:pre-line;color:#963519}button:disabled{opacity:.5}</style>
+<nav><button id=learn aria-pressed=true>Учебный месяц</button><button id=work>Обработка CSV</button><button id=single>Остатки за день</button><button id=pfNav>Проверка XML</button></nav>
+<div id=batch>
+<section id=hero><h1 id=heading>Сентябрь в бухгалтерии</h1><p id=intro>18 сотрудников · 22 рабочих дня · 48 операций. Все данные вымышлены. Запустите расчёт, чтобы узнать, сколько денег осталось на счёте.</p><button id=go>Рассчитать учебный месяц</button><div id=answer role=status></div></section>
+<section hidden id=upload><h2>Один счёт за один месяц</h2><p>Используйте заголовки из month.csv или staff.csv. Можно загрузить один файл или оба. Выписка должна содержать все движения в порядке дат.</p>
+<div class=grid><label>Выписка CSV<input type=file accept=".csv" id=bank></label><label>Начисления CSV<input type=file accept=".csv" id=people></label></div>
+<div class=grid><label>Статья;остаток на начало<textarea id=opening rows=6></textarea></label><label>Фрагмент назначения;статья<textarea id=mapping rows=6></textarea></label></div><button class=primary id=process>Обработать файлы</button> <button id=fill>Подставить учебные правила и остатки</button></section>
+<p id=problem role=alert></p>
+<section id=monthly hidden><h2>Движение денег по счёту</h2><strong id=endbal></strong><p id=explain></p><div id=categories class=scroll></div>
+<details><summary>Остатки по дням с операциями</summary><div id=days class=scroll></div></details><button id=exportM>Скачать по дням и статьям</button></section>
+<section id=payroll hidden><h2>Начисления за отработанные дни</h2><strong id=accrual></strong><p>Оклад и семь надбавок пересчитываются отдельно по дням. Разовая выплата добавляется полностью. Без налогов, проверки МРОТ, отпускных и больничных. Для этой модели нужны суммы за полную норму.</p>
+<div id=example></div><details><summary>Все строки начислений</summary><div id=stafftable class=scroll></div></details><button id=exportP>Скачать начисления CSV</button></section></div>
+<div id="day" hidden><h1>Остатки за день</h1>
+<section><h2>Выписка за один день и один счёт</h2>
+<label class=pick>Открыть выписку<input hidden type=file id=file accept=".csv,.xlsx,.xml,.zip"></label> <button id=demo>Учебный пример</button> <button onclick="location.reload()">Очистить</button>
+<p>CSV, XLSX, XML или ZIP с XML. Без строк итогов. Для XML выбирайте повторяющийся элемент операции с простыми полями. Данные остаются в браузере.</p>
+<div id=source></div><div id=choice></div><div id=preview class=scroll></div></section>
+<section hidden id=config><h2>Распределение операций</h2><div class=grid id=cols></div>
+<p>Выберите статью или назначение платежа. Для одной колонки со знаком укажите её в «Приход», оставьте «Расход» пустым. Минус означает расход.</p>
+<div class=grid><label>Остатки на начало · статья;сумма<textarea rows=6 id=start placeholder="Связь;20000"></textarea></label><label>Правила · фрагмент назначения;статья<textarea rows=6 id=rules placeholder="телефон;Связь"></textarea></label></div>
+<p>Укажите все статьи, включая нулевые. Точные названия распознаются автоматически. Для продолжения загрузите сохранённые настройки и новый файл выписки.</p>
+<button class=primary id=run>Рассчитать остатки</button> <label class=pick>Загрузить настройки<input hidden id=prof type=file accept=".json"></label></section>
+<p id=msg role=alert></p><section hidden id=result><h2>Остаток на конец дня</h2><strong id=sum></strong><div class=scroll id=report></div><p id=stats></p><button id=save>Скачать CSV для Excel</button> <button id=next>Сохранить настройки на следующий день</button><details><summary>Как распределены операции</summary><div class=scroll id=detail></div></details></section></div><div id="preflight" hidden>
+  <h1>Проверка XML до выгрузки</h1>
+  <section><h2>Учебная предпроверка · только чтение</h2>
+    <p>Проверяет структуру, версию, коды по учебным правилам, дубликаты и сумму. Данные не отправляются, исходный файл не изменяется.</p>
+    <p><strong style="font-size:15px;color:#963519">Не рабочая бухгалтерская проверка.</strong> Поддерживается только вымышленная открытая схема CARDINAL Training. Для реального обмена нужны официальные форматы именно вашей системы и бухгалтерское подтверждение. Коды из примеров не применять на практике.</p>
+    <div class="grid"><label>Версия учебного профиля<select id="pfVersion"><option>1.0</option><option>1.1</option></select></label><label>Открыть учебный XML (UTF-8, до 1 МБ)<input type="file" id="pfFile" accept=".xml,application/xml,text/xml"></label></div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px"><button class="primary" id="pfvalid">Корректный пример</button><button id="pferror">Пример с ошибкой</button><button id="pfunknown">Неизвестное правило</button><button id="pfReset">Очистить результат</button></div>
+    <p id="pfAlert" role="alert" style="color:#963519"></p>
+  </section>
+  <section id="pfResult" hidden aria-live="polite"><h2 id="pfTitle"></h2><p id="pfSummary"></p><div class="scroll"><table style="white-space:normal"><thead><tr><th>Статус</th><th>Поле</th><th>Причина</th><th>Получено</th><th>Ожидание</th><th>Правило</th></tr></thead><tbody id="pfIssues"></tbody></table></div><button id="pfDownload" disabled>Скачать отчёт JSON</button></section>
+  <style>#preflight th,#preflight td{text-align:left;white-space:normal;overflow-wrap:anywhere;vertical-align:top}#preflight table{min-width:650px;font-size:13px}#pfTitle[data-status=valid]{color:#086554}#pfTitle[data-status=invalid]{color:#963519}#pfTitle[data-status=unconfirmed]{color:#865f0b}#preflight .grid{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}@media(max-width:680px){#preflight table{min-width:0}#preflight table,#preflight tbody,#preflight tr,#preflight td{display:block;width:100%}#preflight thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(100%)}#preflight tr{background:#edf5f2;border-radius:10px;padding:8px;margin:6px 0}#preflight td{padding:5px;border:0}#preflight td[data-label]::before{content:attr(data-label) ": ";font-weight:700;color:#163336}} </style>
+</div>
+</main><script>
+const LIMIT=20*1024*1024, ROW_CAP=50001, COL_CAP=512;
+const aliases=[
+ ['номер','номер платежа','№','№ платежа','номер документа','номер поручения','№ документа','номер п/п','id','number','payment id','payment number'],
+ ['сумма','сумма, руб.','сумма, руб','сумма руб','сумма платежа','amount','сумма (руб.)','сумма операции','сумма, ₽','сумма (руб)']
+];
+const trim=x=>String(x??'').trim();
+const norm=x=>trim(x).toLowerCase().replace(/\s+/g,' ');
+function parseDelimited(s,delimiter){
+ s=s.replace(/^\uFEFF/,'');let lines=[],fields=[],v='',mode=0,line=1,start=1;
+ function field(){fields.push(v); if(fields.length>COL_CAP)throw Error('Слишком много столбцов (максимум 512).'); v='';mode=0}
+ function record(){field();if(fields.some(x=>x.trim())){lines.push({n:start,c:fields});if(lines.length>ROW_CAP)throw Error('Лимит: 50 000 строк данных.')}fields=[]}
+ for(let i=0;i<s.length;i++){
+  const c=s[i], nl=c==='\r'||c==='\n';
+  if(mode===1){
+   if(c==='"'){if(s[i+1]==='"'){v+='"';i++}else mode=2}
+   else if(nl){v+='\n'; if(c==='\r'&&s[i+1]==='\n')i++;line++}
+   else v+=c;
+  }else if(c===delimiter){field()}
+  else if(nl){record();if(c==='\r'&&s[i+1]==='\n')i++;start=++line}
+  else if(mode===2){if(c!==' '&&c!=='\t')throw Error('Лишний символ после кавычек, строка '+line+'.')}
+  else if(c==='"'){if(v.trim())throw Error('Кавычки внутри поля, строка '+line+'.');v='';mode=1}
+  else {v+=c}
+ }
+ if(mode===1)throw Error('Незакрытые кавычки, строка '+start+'.');
+ if(v||fields.length||mode===2)record();
+ if(!lines.length)throw Error('В таблице нет данных.');
+ return lines;
+}
+function csvRows(data){
+ let s;
+ if(data[0]===255&&data[1]===254)s=new TextDecoder('utf-16le').decode(data);
+ else if(data[0]===254&&data[1]===255)s=new TextDecoder('utf-16be').decode(data);
+ else try{s=new TextDecoder('utf-8',{fatal:true}).decode(data)}catch{s=new TextDecoder('windows-1251').decode(data)}
+ if(s.includes('\0'))throw Error('Не удалось определить кодировку файла. Сохраните CSV в UTF-8.');
+ let marker=s.match(/^\uFEFF?sep=([;,\t])\r?\n/i);if(marker)return parseDelimited(s.slice(marker[0].length),marker[1]).map(r=>({...r,n:r.n+1}));
+ let best=null,last;
+ for(const d of [';',',','\t']){
+  try{const rows=parseDelimited(s,d); const top=rows.slice(0,12);
+   const score=top.reduce((p,r)=>Math.max(p, r.c.length>=2?100*(aliases.reduce((n,a)=>n+Number(r.c.some(c=>a.includes(norm(c)))),0))+Math.min(20,r.c.length):0),0)
+      +Math.min(10,rows.slice(1,12).filter(r=>r.c.length===rows[0].c.length).length);
+   if(!best||score>best.score)best={rows,score}
+  }catch(e){last=e}
+ }
+ if(!best)throw last;
+ return best.rows;
+}
+function amount(s){
+ const m=trim(s).replace(/[\s\u00a0\u202f]/g,'').replace(/(?:₽|руб\.?|RUB)$/i,'').replace(/^−/,'-').match(/^([+-]?)(\d{1,15})(?:[,.](\d{1,2}))?$/);
+ if(!m)return null;
+ return (m[1]==='-'?-1n:1n)*(BigInt(m[2])*100n+BigInt((m[3]||'').padEnd(2,'0')));
+}
+function decimal(n){if(n==null)return '';let s=n<0n?'-':'';if(n<0n)n=-n;return s+(n/100n)+','+String(n%100n).padStart(2,'0')}
+function quoted(x){return '"'+String(x??'').replace(/"/g,'""')+'"'}
+const XML_CAP=25*1024*1024;
+const zipCrcTable=Uint32Array.from({length:256},(_,i)=>{for(let k=0;k<8;k++)i=i&1?(i>>>1)^0xedb88320:i>>>1;return i});
+function zipCrc(data){let c=0xffffffff;for(const b of data)c=(c>>>8)^zipCrcTable[(c^b)&255];return (c^0xffffffff)>>>0}
+
+function zip(input){
+ const a=new Uint8Array(input),v=new DataView(input);
+ const u16=p=>v.getUint16(p,true),u32=p=>v.getUint32(p,true);
+ const fail=()=>{throw Error('Не удалось прочитать ZIP или XLSX.');};
+ let end=-1;
+ for(let p=a.length-22;p>=Math.max(0,a.length-65557);p--)if(u32(p)===0x06054b50&&p+22+u16(p+20)===a.length){end=p;break}
+ if(end<0||u16(end+4)||u16(end+6))fail();
+ const count=u16(end+10), stop=u32(end+12)+u32(end+16);
+ if(count>3000||stop>end)fail();
+ let p=u32(end+16), files=new Map();
+ for(let i=0;i<count;i++){
+  if(p+46>stop||u32(p)!==0x02014b50)fail();
+  const next=p+46+u16(p+28)+u16(p+30)+u16(p+32);
+  if(next>stop)fail();
+  const name=new TextDecoder().decode(a.slice(p+46,p+46+u16(p+28)));
+  if(files.has(name))fail();
+  files.set(name,{flag:u16(p+8),method:u16(p+10),crc:u32(p+16),size:u32(p+24),compressed:u32(p+20),pos:u32(p+42)});
+  p=next;
+ }
+ return {files,has:name=>files.has(name),async read(name){
+  const f=files.get(name);if(!f)fail();
+  if(f.flag&1)throw Error('Файл защищён. Сохраните незашифрованную копию для локальной сверки.');
+  if(f.pos+30>a.length||u32(f.pos)!==0x04034b50)fail();
+  let start=f.pos+30+u16(f.pos+26)+u16(f.pos+28);
+  if(start+f.compressed>a.length||f.size>XML_CAP)throw Error('Книга слишком велика для локального импорта. Сохраните нужный лист отдельно.');
+  if(![0,8].includes(f.method))fail();
+  const bytes=a.subarray(start,start+f.compressed); let data;
+  if(f.method===0)data=bytes;
+  else {
+   const chunks=[];let total=0;
+   let reader;try{reader=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader()}catch{throw Error('Для открытия XLSX нужен современный браузер. Можно сохранить таблицу в CSV.')}
+   while(true){const {done,value}=await reader.read();if(done)break;total+=value.length;
+    if(total>f.size){await reader.cancel();fail()}chunks.push(value)}
+   data=new Uint8Array(total);let at=0;for(const x of chunks){data.set(x,at);at+=x.length}
+  }
+  if(data.length!==f.size||zipCrc(data)!==f.crc)fail();return new TextDecoder('utf-8',{fatal:true}).decode(data);
+ }};
+}
+const kids=(n,key)=>Array.from(n.children).filter(x=>x.localName===key);
+const child=(n,key)=>kids(n,key)[0];
+const txt=n=>n?.textContent??'';
+function xml(s){
+ if(/<!DOCTYPE|<!ENTITY/i.test(s))throw Error('В таблице есть неподдерживаемые XML-данные.');
+ const doc=new DOMParser().parseFromString(s,'application/xml');
+ if(doc.getElementsByTagNameNS('*','parsererror').length)throw Error('Повреждённая таблица Excel.');
+ return doc.documentElement;
+}
+function target(path){
+ if(!path||/[\\?#:]/.test(path))return null;
+ const parts=(path.startsWith('/')?path.slice(1):'xl/'+path).split('/');
+ let out=[];for(const q of parts){if(q==='..')out.pop();else if(q!=='.'&&q)out.push(q)}
+ const value=out.join('/');return /^xl\//.test(value)?value:null;
+}
+function xtext(root){return root?kids(root,'t').map(txt).join('')+kids(root,'r').map(r=>txt(child(r,'t'))).join(''):''}
+async function fromWorkbook(input){
+ const z=zip(input),w=xml(await z.read('xl/workbook.xml')),r=xml(await z.read('xl/_rels/workbook.xml.rels'));
+ const rels=kids(r,'Relationship').filter(e=>e.getAttribute('TargetMode')!=='External');
+ const path=e=>target(e?.getAttribute('Target'));
+ const rel=key=>rels.find(e=>(e.getAttribute('Type')||'').endsWith('/'+key));
+ const list=child(w,'sheets');const maps=list?kids(list,'sheet').filter(n=>!['hidden','veryHidden'].includes(n.getAttribute('state'))).map(n=>{
+  const id=Array.from(n.attributes).find(a=>a.localName==='id')?.value;
+  const e=rels.find(el=>el.getAttribute('Id')===id&&(el.getAttribute('Type')||'').endsWith('/worksheet'));
+  return {name:n.getAttribute('name'),path:path(e)};
+ }).filter(x=>x.path&&z.has(x.path)):[];
+ if(!maps.length)throw Error('В книге нет доступных листов.');
+ const sharedPath=path(rel('sharedStrings')), stylePath=path(rel('styles'));
+ const shared=sharedPath&&z.has(sharedPath)?kids(xml(await z.read(sharedPath)),'si').map(xtext):[];
+ const styleRoot=stylePath&&z.has(stylePath)?child(xml(await z.read(stylePath)),'cellXfs'):null;
+ const styles=styleRoot?kids(styleRoot,'xf').map(x=>Number(x.getAttribute('numFmtId'))):[];
+ const cache=new Map();
+ return {names:maps.map(x=>x.name),async rows(index){
+  if(cache.has(index))return cache.get(index);
+  const el=child(xml(await z.read(maps[index].path)),'sheetData'), output=[];
+  if(!el)return output;
+  let previous=0;
+  for(const row of kids(el,'row')){
+   const n=Number(row.getAttribute('r'))||previous+1;previous=n;
+   const c=[],unsafe=new Set(),unsafeId=new Set();let fallback=0;
+   for(const cell of kids(row,'c')){
+    const name=cell.getAttribute('r')??'';const m=name.match(/^([A-Z]+)\d+$/);
+    let at=m?[...m[1]].reduce((p,l)=>p*26+l.charCodeAt(0)-64,0)-1:fallback;fallback=at+1;
+    const type=cell.getAttribute('t')||'n',raw=txt(child(cell,'v')),formula=!!child(cell,'f');
+    if(!formula&&raw===''&&type!=='inlineStr')continue;
+    if(at>=COL_CAP)throw Error('В листе есть данные дальше 512-го столбца. Сохраните нужные столбцы отдельно.');
+    if(type==='s'){if(!/^\d+$/.test(raw)||!Object.hasOwn(shared,Number(raw)))throw Error('Повреждены текстовые ячейки книги.');c[at]=shared[Number(raw)]}
+    else if(type==='inlineStr')c[at]=xtext(child(cell,'is'));
+    else c[at]=raw;
+    if(formula||!['s','inlineStr','str','n'].includes(type))unsafe.add(at);
+    if(type==='n'){
+     const style=Number(cell.getAttribute('s')||0),fmt=styles[style];
+     if((fmt>=14&&fmt<=22)||(fmt>=27&&fmt<=36)||(fmt>=45&&fmt<=47)||(fmt>=50&&fmt<=58)||fmt===9||fmt===10||fmt===11||fmt===12||fmt===13||fmt===48)unsafe.add(at);
+     if((fmt!==undefined&&fmt!==0&&fmt!==1&&fmt!==49)||!/^\d{1,15}$/.test(raw))unsafeId.add(at);
+    }
+   }
+   if(c.some(x=>trim(x))||unsafe.size)output.push({n,c,unsafe,unsafeId});
+   if(output.length>ROW_CAP)throw Error('Лимит: 50 000 строк данных.');
+  }
+  if(!output.length)throw Error('На листе нет данных.');
+  cache.clear();cache.set(index,output);return output;
+ }};
+}
+
+function dl(text,name,type){const url=URL.createObjectURL(new Blob([text],{type}));const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000)}
+const $=id=>document.getElementById(id), fail=s=>{throw Error(s)}, reset=()=>{$('result').hidden=true;$('msg').textContent=''}, error=e=>{$('msg').textContent=e.message}
+let rows,head,epoch=0
+function table(id,data){let t=document.createElement('table');for(let row of data){let r=t.insertRow();for(let x of row){let c=r.insertCell();c.textContent=x;if(/^-[0-9]/.test(x))c.className='bad'}}$(id).replaceChildren(t)}
+function select(parent,title,opts,fn){let l=document.createElement('label'),s=document.createElement('select');l.textContent=title;l.append(s);$(parent).append(l);opts.forEach((v,i)=>s.add(new Option(v,i)));s.onchange=()=>fn(s.selectedIndex);return s}
+function setup(data){
+reset();$('config').hidden=true
+if(data.length<2)fail('Нужны заголовки и хотя бы одна операция.')
+head=Array.from(data[0].c,trim);rows=data.slice(1)
+if(head.length>512||rows.length>50000)fail('Слишком много строк или столбцов.')
+$('cols').replaceChildren()
+;['Статья / назначение','Приход','Расход'].forEach((title,i)=>{
+let s=select('cols',title,['—',...head.map((x,j)=>j+1+' · '+x)],reset)
+s.id='c'+i;s.selectedIndex=head.findIndex(x=>[['статья','назначение','назначение платежа','категория'],['приход','поступление','сумма'],['расход','списание']][i].includes(norm(x)))+1})
+table('preview',data.slice(0,4).map(r=>r.c));$('config').hidden=false
+}
+function fresh(name){reset();$('source').textContent=name;$('config').hidden=true;for(let k of ['choice','preview','cols'])$(k).replaceChildren();$('start').value=$('rules').value='';return ++epoch}
+$('demo').onclick=()=>{fresh('Учебные данные · 3 операции');setup(csvRows(new TextEncoder().encode('Назначение;Приход;Расход\nТелефон за месяц;;3200,10\nСубсидии;10000;\nЭлектроэнергия;;42000')));$('start').value='Связь;20000\nКоммунальные услуги;150000\nСубсидии;300000';$('rules').value='телефон;Связь\nэлектроэнергия;Коммунальные услуги'}
+$('file').onchange=async e=>{
+let f=e.target.files[0];if(!f)return;e.target.value='';let ticket=fresh(f.name)
+try{
+if(f.size>LIMIT)fail('Лимит файла 20 МБ')
+let b=await f.arrayBuffer();if(ticket!==epoch)return
+if(/\.csv$/i.test(f.name))return setup(csvRows(new Uint8Array(b)))
+if(/\.xlsx$/i.test(f.name)){
+let w=await fromWorkbook(b);if(ticket!==epoch)return
+let sheet=async i=>{let v=++epoch;reset();$('config').hidden=true;$('preview').replaceChildren();try{let data=await w.rows(i);if(v===epoch)setup(data)}catch(e){if(v===epoch)error(e)}}
+select('choice','Лист',w.names,sheet);return sheet(0)}
+let docs=[]
+if(/\.zip$/i.test(f.name)){
+let z=zip(b),size=0
+for(let [n,v] of z.files){if(!/\.xml$/i.test(n))continue;if((size+=v.size)>XML_CAP||docs.length>=100)fail('Лимит 100 XML и 25 МБ после распаковки');docs.push([n,await z.read(n)])}
+}else docs.push([f.name,new TextDecoder('utf-8',{fatal:true}).decode(b)])
+if(ticket!==epoch)return
+let groups=new Map()
+for(let [name,s] of docs){
+let root=xml(s)
+for(let n of root.getElementsByTagName('*')){
+let a=[...n.attributes].map(x=>['@'+x.name,x.value]);for(let k of n.children)if(!k.children.length)a.push([k.nodeName,k.textContent])
+if(a.length<2||new Set(a.map(x=>x[0])).size!==a.length)continue
+let path=n.nodeName,p=n.parentElement;while(p){path=p.nodeName+'/'+path;p=p.parentElement}
+let key=JSON.stringify([path,a.map(x=>x[0])]);if(!groups.has(key))groups.set(key,{path,data:[{c:a.map(x=>x[0])}]})
+let d=groups.get(key).data;d.push({n:name+' #'+d.length,c:a.map(x=>x[1])})}}
+let g=[...groups.values()];if(!g.length)fail('Нет подходящих XML-записей. Нужны простые поля UTF-8.')
+select('choice','В расчёт войдёт только выбранная группа XML', ['Выберите группу',...g.map(x=>x.path+' · '+(x.data.length-1)+' строк · '+x.data[0].c.join(', '))],i=>{reset();$('config').hidden=true;$('preview').replaceChildren();if(i)setup(g[i-1].data)})
+}catch(e){if(ticket===epoch)error(e)}}
+$('config').oninput=reset
+const indices=()=>[0,1,2].map(i=>$('c'+i).selectedIndex-1)
+$('prof').onchange=async e=>{let f=e.target.files[0];if(!f)return;e.target.value='';let token=epoch;reset();try{let p=JSON.parse(await f.text());if(token!==epoch)return
+if(p.version!==8||JSON.stringify(head)!==JSON.stringify(p.head)||p.idx.length!==3||!p.idx.every(i=>Number.isInteger(i)&&i>=-1&&i<head.length))fail('Структура колонок не совпадает с настройками')
+p.idx.forEach((x,i)=>$('c'+i).selectedIndex=x+1);$('start').value=p.start;$('rules').value=p.rules;reset();$('msg').textContent='Проверьте счёт и дату. Остатки взяты из '+p.source}catch(e){error(e)}}
+function pairs(id){return id.split('\n').filter(trim).map(x=>{let a=x.split(';').map(trim);if(a.length!==2||!a.every(Boolean))fail('Проверьте строку '+x);return a})}
+function compute(rows,idx,start,rulesText){
+let [k,i,j]=idx
+if(k<0||i<0||new Set(idx).size<3)fail('Выберите разные колонки назначения и суммы.')
+let m=new Map()
+for(let [name,s] of pairs(start)){let b=amount(s);if(b===null||m.has(norm(name)))fail('Проверьте начальный остаток или повтор статьи '+name);m.set(norm(name),[name,b,0n,0n])}
+if(!m.size)fail('Укажите остатки на начало.')
+let rules=pairs(rulesText).map(([x,y])=>[norm(x),m.get(norm(y))||fail('Нет статьи '+y)])
+let detail=[['Строка','Назначение','Статья','Приход','Расход']],errors=[]
+for(let r of rows){
+let d=trim(r.c[k]),a=amount(trim(r.c[i])||'0'),b=j<0?0n:amount(trim(r.c[j])||'0')
+if(idx.some(x=>r.unsafe?.has(x))||a===null||b===null||b<0n||(j>=0&&a<0n)||!!a===!!b){errors.push(r.n+' · проверьте суммы или формулы');continue}
+if(a<0n){b=-a;a=0n}
+let hits=new Set(rules.filter(([x])=>norm(d).includes(x)).map(x=>x[1]));if(m.has(norm(d)))hits.add(m.get(norm(d)))
+if(hits.size!==1){errors.push(r.n+' · '+(hits.size?'несколько статей':'нет правила')+' · '+d);continue}
+let v=[...hits][0];v[2]+=a;v[3]+=b;detail.push([r.n,d,v[0],decimal(a),decimal(b)])}
+if(errors.length)fail('Требуют проверки: '+errors.length+'\n'+errors.slice(0,20).join('\n'))
+let out=[['Статья','На начало','Приход','Расход','На конец']],tot=[0n,0n,0n,0n],carry=[]
+for(let [name,b,a,e] of m.values()){let t=[b,a,e,b+a-e];t.forEach((x,i)=>tot[i]+=x);out.push([name,...t.map(decimal)]);carry.push(name+';'+decimal(t[3]))}
+out.push(['Итого',...tot.map(decimal)]);return {out,detail,tot,carry}}
+$('run').onclick=()=>{reset();try{
+let idx=indices(),{out,detail,tot,carry}=compute(rows,idx,$('start').value,$('rules').value);table('report',out);table('detail',detail)
+$('sum').textContent=decimal(tot[3])+' ₽';$('stats').textContent='Операций: '+rows.length+' · '+$('source').textContent
+$('save').onclick=()=>dl('\uFEFF'+out.map(r=>r.map((v,i)=>quoted(!i&&/^[=+@-]/.test(v)?"'"+v:v)).join(';')).join('\r\n'),'Остатки.csv','text/csv')
+$('next').onclick=()=>dl(JSON.stringify({version:8,head,idx,start:carry.join('\n'),rules:$('rules').value,source:$('source').textContent}),'Следующий-день.json','application/json')
+$('result').hidden=false
+}catch(e){error(e)}}
+const [bankData,peopleData,expected,expectedPay]=["﻿Дата;Назначение;Приход;Расход\r\n2026-09-01;Поставка бумаги;;1000,01\r\n2026-09-01;Оплата телефона;;350,00\r\n2026-09-01;Субсидия;120000,00;\r\n2026-09-02;Поставка бумаги;;1001,01\r\n2026-09-02;Оплата телефона;;350,00\r\n2026-09-03;Поставка бумаги;;1002,01\r\n2026-09-03;Оплата телефона;;350,00\r\n2026-09-04;Поставка бумаги;;1003,01\r\n2026-09-04;Оплата телефона;;350,00\r\n2026-09-07;Поставка бумаги;;1004,01\r\n2026-09-07;Оплата телефона;;350,00\r\n2026-09-08;Поставка бумаги;;1005,01\r\n2026-09-08;Оплата телефона;;350,00\r\n2026-09-08;Электроэнергия;;25000,00\r\n2026-09-09;Поставка бумаги;;1006,01\r\n2026-09-09;Оплата телефона;;350,00\r\n2026-09-10;Поставка бумаги;;1007,01\r\n2026-09-10;Оплата телефона;;350,00\r\n2026-09-11;Поставка бумаги;;1008,01\r\n2026-09-11;Оплата телефона;;350,00\r\n2026-09-14;Поставка бумаги;;1009,01\r\n2026-09-14;Оплата телефона;;350,00\r\n2026-09-14;Перечисление работникам;;300000,00\r\n2026-09-15;Поставка бумаги;;1010,01\r\n2026-09-15;Оплата телефона;;350,00\r\n2026-09-16;Поставка бумаги;;1011,01\r\n2026-09-16;Оплата телефона;;350,00\r\n2026-09-17;Поставка бумаги;;1012,01\r\n2026-09-17;Оплата телефона;;350,00\r\n2026-09-18;Поставка бумаги;;1013,01\r\n2026-09-18;Оплата телефона;;350,00\r\n2026-09-21;Поставка бумаги;;1014,01\r\n2026-09-21;Оплата телефона;;350,00\r\n2026-09-22;Поставка бумаги;;1015,01\r\n2026-09-22;Оплата телефона;;350,00\r\n2026-09-23;Поставка бумаги;;1016,01\r\n2026-09-23;Оплата телефона;;350,00\r\n2026-09-24;Поставка бумаги;;1017,01\r\n2026-09-24;Оплата телефона;;350,00\r\n2026-09-25;Поставка бумаги;;1018,01\r\n2026-09-25;Оплата телефона;;350,00\r\n2026-09-28;Поставка бумаги;;1019,01\r\n2026-09-28;Оплата телефона;;350,00\r\n2026-09-29;Поставка бумаги;;1020,01\r\n2026-09-29;Оплата телефона;;350,00\r\n2026-09-30;Поставка бумаги;;1021,01\r\n2026-09-30;Оплата телефона;;350,00\r\n2026-09-30;Перечисление работникам;;300000,00", "﻿Номер;Должность;Норма;Дни;Оклад;Стаж;Подвоз;Курьер;Объём;Доплата А;Доплата Б;Доплата В;Разовая\r\n1;Директор;22;22;70000;0;0;0;0;0;0;0;3500\r\n2;Главный бухгалтер;22;22;58000;0;0;0;0;0;0;0;3500\r\n3;Водитель;22;10;33000;3300;2200;1100;1500;700;400;200;3500\r\n4;Водитель;22;22;33000;3300;2200;1100;1500;700;400;200;3500\r\n5;Водитель;22;22;33000;3300;2200;1100;1500;700;400;200;3500\r\n6;Водитель;22;22;33000;3300;2200;1100;1500;700;400;200;3500\r\n7;Водитель;22;17;33000;3300;2200;1100;1500;700;400;200;3500\r\n8;Водитель;22;22;33000;3300;2200;1100;1500;700;400;200;3500\r\n9;Водитель;22;22;33000;3300;2200;1100;1500;700;400;200;0\r\n10;Водитель;22;22;33000;3300;2200;1100;1500;700;400;200;0\r\n11;Водитель;22;22;33000;3300;2200;1100;1500;700;400;200;0\r\n12;Водитель;22;22;33000;3300;2200;1100;1500;700;400;200;0\r\n13;Вахтёр;22;22;31000;0;0;0;0;0;0;0;0\r\n14;Вахтёр;22;22;31000;0;0;0;0;0;0;0;0\r\n15;Вахтёр;22;22;31000;0;0;0;0;0;0;0;0\r\n16;Уборщик;22;22;30000;0;0;0;0;0;0;0;0\r\n17;Уборщик;22;22;30000;0;0;0;0;0;0;0;0\r\n18;Уборщик;22;22;30000;0;0;0;0;0;0;0;0", [151864999, 151729898, 151594697, 151459396, 151323995, 148688494, 148552893, 148417192, 148281391, 118145490, 118009489, 117873388, 117737187, 117600886, 117464485, 117327984, 117191383, 117054682, 116917881, 116780980, 116643979, 86506878], 73023637]
+const openingText='Зарплата;900000\nСвязь;20000\nМатериалы;80000\nКоммунальные;100000\nСубсидии;300000',mapText='работникам;Зарплата\nтелефона;Связь\nбумаги;Материалы\nэлектроэнергия;Коммунальные\nсубсидия;Субсидии'
+function readRows(s,template){
+let a=parseDelimited(s,';'),h=template.slice(1).split('\r')[0]
+if(a.length<2||a[0].c.join(';')!==h)fail('Нужны заголовки '+h+' и строки данных.')
+for(let r of a.slice(1))if(r.c.length!==a[0].c.length)fail('Число полей в строке '+r.n)
+return a.slice(1)}
+function month(s,b,m){
+let data=readRows(s,bankData),groups=new Map(),last=''
+for(let r of data){
+let d=r.c[0]
+if(!/^\d{4}-\d\d-\d\d$/.test(d)||isNaN(Date.parse(d))||new Date(d).toISOString().slice(0,10)!==d||d<last||last&&last.slice(0,7)!==d.slice(0,7))fail('Проверьте месяц, порядок и дату в строке '+r.n)
+last=d;if(!groups.has(d))groups.set(d,[]);groups.get(d).push(r)}
+let summary=compute(data,[1,2,3],b,m),daily=[['Дата',...summary.out[0].slice(1)]],lines=[['Дата',...summary.out[0]]]
+for(let [d,rs] of groups){let a=compute(rs,[1,2,3],b,m);daily.push([d,...a.tot.map(decimal)]);for(let r of a.out.slice(1,-1))lines.push([d,...r]);b=a.carry.join('\n')}
+if(daily.at(-1)[4]!==decimal(summary.tot[3]))fail('Не совпал итог месяца.')
+return {summary,daily,lines,count:data.length}}
+function payroll(s){
+let data=readRows(s,peopleData),ids=new Set(),total=0n,output=[[...peopleData.slice(1).split('\r')[0].split(';'),'Всего']]
+for(let {c,n} of data){
+let [id,role,normD,days,...values]=c.map(trim)
+if(!id||!role||ids.has(id)||!/^\d{1,2}$/.test(normD)||!/^\d{1,2}$/.test(days)||+normD<1||+normD>31||+days>+normD)fail('Проверьте номер, должность и дни в строке '+n)
+ids.add(id);let a=values.map(amount);if(a.some(x=>x===null||x<0n))fail('Проверьте суммы в строке '+n+'. Для отсутствующей надбавки введите 0.')
+let z=a.map((x,i)=>i===8?x:(2n*x*BigInt(days)+BigInt(normD))/(2n*BigInt(normD)))
+let sum=z.reduce((x,y)=>x+y);total+=sum;output.push([id,role,normD,days,...z.map(decimal),decimal(sum)])}
+return {total,output}}
+function downloadRows(a,f){dl('\uFEFF'+a.map(r=>r.map(x=>quoted(/^[\s]*[=+@-]/.test(x)&&!/^-[0-9]+,[0-9]{2}$/.test(x)?"'"+x:x)).join(';')).join('\r\n'),f+'.csv','text/csv')}
+let tick=0
+function clearBatch(){tick++;$('monthly').hidden=$('payroll').hidden=true;$('answer').textContent=$('problem').textContent=''}
+function mode(k){clearBatch();for(let x of ['learn','single','work'])$(x).setAttribute('aria-pressed',String(x===k))
+$('day').hidden=k!=='single';$('batch').hidden=k==='single';$('upload').hidden=k!=='work';$('go').hidden=k!=='learn'
+$('heading').textContent=k==='learn'?'Сентябрь в бухгалтерии':'Обработка за месяц'
+$('intro').textContent=k==='learn'?'18 сотрудников · 22 рабочих дня · 48 операций. Все данные вымышлены. Запустите расчёт, чтобы узнать, сколько денег осталось на счёте.':'Загрузите выписку или таблицу начислений по шаблонам. Данные обрабатываются локально.'}
+for(let x of ['learn','single','work'])$(x).onclick=()=>mode(x)
+$('upload').oninput=clearBatch
+$('fill').onclick=()=>{if(($('opening').value||$('mapping').value)&&!confirm('Заменить правила и остатки учебными?'))return;clearBatch();$('opening').value=openingText;$('mapping').value=mapText}
+const rub=x=>new Intl.NumberFormat('ru-RU').format(x/100n)+','+decimal(x).slice(-2)+' ₽'
+function showBatch(a,p,demo){
+if(demo){
+if(a.count!==48||a.daily.length!==23||!expected.every((x,j)=>decimal(BigInt(x))===a.daily[j+1][4])||p.output.length!==19||p.total!==BigInt(expectedPay))fail('Учебный расчёт расходится с контрольными значениями.')
+$('answer').textContent='Проверка пройдена. Совпали остатки за 22 дня и итог начислений 18 сотрудников.'}
+if(a){$('monthly').hidden=false;$('endbal').textContent=rub(a.summary.tot[3]);$('explain').textContent='На начало '+rub(a.summary.tot[0])+' · поступило '+rub(a.summary.tot[1])+' · списано '+rub(a.summary.tot[2])+' · операций '+a.count
+table('categories',a.summary.out);table('days',a.daily);$('exportM').onclick=()=>downloadRows(a.lines,'Движение')}
+if(p){$('payroll').hidden=false;$('accrual').textContent=rub(p.total);table('stafftable',p.output);$('exportP').onclick=()=>downloadRows(p.output,'Начисления')
+$('example').textContent=demo?'Водитель № 3 отработал 10 из 22 дней. Оклад 33 000 ₽ дал 15 000 ₽ за отработанное время. С надбавками и разовой выплатой получилось '+p.output[3].at(-1)+' ₽. В выписке учтены только фактические списания, начисления повторно не вычитаются.':''}}
+$('go').onclick=()=>{clearBatch();try{showBatch(month(bankData,openingText,mapText),payroll(peopleData),true)}catch(e){$('problem').textContent=e.message}}
+$('process').onclick=async()=>{clearBatch();let t=tick;try{
+let a=$('bank').files[0],p=$('people').files[0];if(!a&&!p)fail('Выберите файл CSV.')
+if(a?.size>LIMIT||p?.size>LIMIT)fail('Максимальный размер файла 20 МБ.')
+let [s,u]=await Promise.all([a?.text(),p?.text()]);if(t!==tick)return
+showBatch(a?month(s,$('opening').value,$('mapping').value):null,p?payroll(u):null,false)
+}catch(e){if(t===tick)$('problem').textContent=e.message}}
+
+(function(){const originalMode=mode;const showOld=(k)=>{document.getElementById('preflight').hidden=true;document.getElementById('pfNav').setAttribute('aria-pressed','false');originalMode(k);};for(const k of ['learn','single','work'])document.getElementById(k).onclick=()=>showOld(k);document.getElementById('pfNav').onclick=()=>{clearBatch();++epoch;document.getElementById('day').hidden=true;document.getElementById('batch').hidden=true;for(const k of ['learn','single','work'])document.getElementById(k).setAttribute('aria-pressed','false');document.getElementById('pfNav').setAttribute('aria-pressed','true');document.getElementById('preflight').hidden=false;};})();
+</script><script>/* CARDINAL Accounting: local educational preflight. No external I/O. */
+(() => {
+'use strict';
+const NS='urn:cardinal:training:preflight', MAX_BYTES=1024*1024, MAX_ROWS=500;
+const FIELDS=['Kind','KBK','KVR','KFO','KOSGU','Amount'];
+const RULES=Object.freeze({
+  '1.0':Object.freeze({salary:['901','A','991'],service:['902','B','992']}),
+  '1.1':Object.freeze({salary:['901','A','991'],service:['903','B','993']})
+});
+// All combinations are invented for the educational namespace. They are NOT legal budget codes.
+const NAMES={Kind:'Вид операции',KBK:'КБК (учебный)',KVR:'КВР (учебный)',KFO:'КФО (условный)',KOSGU:'КОСГУ (учебный)',Amount:'Сумма'};
+const AMOUNT=/^[0-9]{1,12}(?:\.[0-9]{1,2})?$/;
+const CODE=/^[0-9]{3}$/, KBK=/^[0-9]{20}$/, ID=/^[A-Za-z0-9_-]{1,40}$/, KFO=/^[A-Z]$/, KIND=/^[a-z][a-z0-9_-]{0,31}$/;
+const versionText=v=>`CARDINAL training profile ${v}`;
+const getAmount=s=>AMOUNT.test(s)?BigInt(s.split('.')[0])*100n+BigInt((s.split('.')[1]||'').padEnd(2,'0')):null;
+const amountText=n=>`${n/100n}.${String(n%100n).padStart(2,'0')}`;
+const hasMixedText=n=>Array.from(n.childNodes).some(c=>c.nodeType===3||c.nodeType===4?c.nodeValue.trim()!=='':false);
+const attrs=n=>Array.from(n.attributes).filter(a=>a.namespaceURI!=='http://www.w3.org/2000/xmlns/').map(a=>a.namespaceURI?'#foreign:'+a.name:a.localName);
+const nameIs=(n,name)=>n&&n.localName===name&&n.namespaceURI===NS;
+function preflight(text, selected){
+  const issues=[]; let rows=0, computedTotal=null, declaredTotal=null, declaredVersion=null;
+  const add=(level,path,code,message,expected='',actual='')=>issues.push({level,path,code,message,expected,actual,ruleSource:versionText(selected)});
+  const finish=()=>({profile:selected,declaredVersion,rows,computedTotal,declaredTotal,issues,counts:{error:issues.filter(x=>x.level==='error').length,unknown:issues.filter(x=>x.level==='unknown').length},status:issues.some(x=>x.level==='error')?'invalid':issues.some(x=>x.level==='unknown')?'unconfirmed':'valid',disclaimer:'Только вымышленные форматы и коды: это не проверка действующих правил 1С, ЕБП, Парус или Федерального казначейства.'});
+  if(!Object.prototype.hasOwnProperty.call(RULES,selected)){add('error','/','PROFILE','Выберите поддерживаемую учебную версию.','1.0 или 1.1');return finish();}
+  if(typeof text!=='string'||new TextEncoder().encode(text).length>MAX_BYTES){add('error','/','SIZE','Файл превышает лимит или не является текстом.','До 1 МБ UTF-8');return finish();}
+  if(/<!DOCTYPE|<!ENTITY/i.test(text)){add('error','/','UNSAFE_XML','DOCTYPE/ENTITY запрещены. Файл не разбирался.');return finish();}
+  if(/<\?(?!xml(?:\s|\?))/i.test(text)){add('error','/','UNSAFE_PI','Инструкции обработки запрещены. Файл не разбирался.');return finish();}
+  let doc;
+  try{doc=new DOMParser().parseFromString(text,'application/xml');}catch(e){add('error','/','XML','Не удалось разобрать XML.');return finish();}
+  if(doc.getElementsByTagNameNS('*','parsererror').length){add('error','/','XML','XML повреждён или имеет неподдерживаемый синтаксис.');return finish();}
+  const root=doc.documentElement;
+  if(!nameIs(root,'Batch')){add('error','/','FOREIGN_SCHEMA','Чужая структура/namespace. Этот пилот не проверяет неизвестные и реальные XML.','Batch, '+NS);return finish();}
+  const rawVersion=root.getAttribute('version'),rawTotal=root.getAttribute('total');
+  declaredVersion=Object.prototype.hasOwnProperty.call(RULES,rawVersion)?rawVersion:null;declaredTotal=getAmount(rawTotal||'')!==null?rawTotal:null;
+  if(rawVersion!==selected){add('error','/Batch/@version','VERSION','Версия файла и выбранного профиля не совпадают.',selected,declaredVersion||'Неподдерживаемая версия');return finish();}
+  const only=(node,list,path)=>{const a=attrs(node);if(a.length!==list.length||a.some(v=>!list.includes(v))||list.some(k=>!node.hasAttribute(k)))add('error',path,'ATTRIBUTES','Набор атрибутов не совпадает с форматом.',list.join(', ')||'Нет атрибутов');};
+  only(root,['version','total'],'/Batch');
+  if(hasMixedText(root))add('error','/Batch','MIXED','Неожиданный текст между записями.');
+  const nodes=Array.from(root.children);rows=nodes.length;
+  if(rows<1||rows>MAX_ROWS){add('error','/Batch','ROWS','Число строк выходит за допустимые границы.','1–500');return finish();}
+  const ids=new Set();let sum=0n,amountsValid=true;
+  for(const [i,row] of nodes.entries()){
+    const path=`/Batch/Row[${i+1}]`;
+    if(!nameIs(row,'Row')){add('error',path,'ELEMENT','Ожидался учебный элемент Row.');amountsValid=false;continue;}
+    only(row,['id'],path);const id=row.getAttribute('id')||'';
+    if(!ID.test(id)){add('error',path+'/@id','ID','Некорректный учебный идентификатор.','1–40 символов a-z/A-Z/0-9/_/-');}
+    else if(ids.has(id))add('error',path+'/@id','DUPLICATE_ID','Повторяется идентификатор записи.');
+    else ids.add(id);
+    if(hasMixedText(row))add('error',path,'MIXED','Неожиданный текст между полями.');
+    const children=Array.from(row.children);
+    if(children.length!==FIELDS.length||children.some((e,j)=>!nameIs(e,FIELDS[j]))){add('error',path,'FIELDS','Поля, порядок или namespace не совпадают.',FIELDS.join(', '));amountsValid=false;continue;}
+    const v={};let simple=true;
+    for(const node of children){
+      const p=path+'/'+node.localName;
+      if(node.children.length||attrs(node).length){add('error',p,'COMPLEX_FIELD','Ожидается простое текстовое поле без атрибутов.');simple=false;}
+      v[node.localName]=node.textContent;
+    }
+    if(!simple){amountsValid=false;continue;}
+    const check=(field,re,exp)=>{if(!re.test(v[field])){add('error',path+'/'+field,'FORMAT',`${NAMES[field]} имеет неподдерживаемый формат.`,exp);return false;}return true;};
+    const kindOk=check('Kind',KIND,'строчный учебный идентификатор'),kbkOk=check('KBK',KBK,'20 ASCII цифр'),kvrOk=check('KVR',CODE,'3 ASCII цифры'),kfoOk=check('KFO',KFO,'1 ASCII буква A–Z'),kosguOk=check('KOSGU',CODE,'3 ASCII цифры');
+    const a=getAmount(v.Amount);if(a===null){add('error',path+'/Amount','AMOUNT','Некорректная сумма.','Неотрицательная десятичная сумма, до 12 цифр и 2 знаков после точки');amountsValid=false;}else sum+=a;
+    if(kindOk&&kbkOk&&kvrOk&&kfoOk&&kosguOk){
+      const rule=Object.prototype.hasOwnProperty.call(RULES[selected],v.Kind)?RULES[selected][v.Kind]:null;
+      if(!rule)add('unknown',path+'/Kind','RULE_UNKNOWN','Для этого учебного вида операции отсутствует проверенное правило.','salary или service');
+      else ['KVR','KFO','KOSGU'].forEach((f,j)=>{if(v[f]!==rule[j])add('error',path+'/'+f,'RULE_MISMATCH',`Учебный код ${f} не соответствует виду ${v.Kind}.`,rule[j]+' (учебное правило, не рекомендация к изменению)',v[f]);});
+    }
+  }
+  const total=getAmount(rawTotal||'');if(total===null)add('error','/Batch/@total','TOTAL_FORMAT','Некорректный объявленный итог.','Десятичное число с точкой');
+  if(amountsValid){computedTotal=amountText(sum);if(total!==null&&total!==sum)add('error','/Batch/@total','TOTAL_MISMATCH','Объявленный итог не совпадает с суммой строк.',computedTotal,declaredTotal); }
+  return finish();
+}
+const sample=(v='1.0',variant='valid')=>`<?xml version="1.0" encoding="UTF-8"?>\n<Batch xmlns="${NS}" version="${v}" total="125.50">\n<Row id="T-001"><Kind>salary</Kind><KBK>00000000000000000001</KBK><KVR>${variant==='error'?'999':'901'}</KVR><KFO>A</KFO><KOSGU>991</KOSGU><Amount>100.00</Amount></Row>\n<Row id="T-002"><Kind>${variant==='unknown'?'unknown':'service'}</Kind><KBK>00000000000000000002</KBK><KVR>${v==='1.1'?'903':'902'}</KVR><KFO>B</KFO><KOSGU>${v==='1.1'?'993':'992'}</KOSGU><Amount>25.50</Amount></Row>\n</Batch>`;
+window.CardinalPreflight=Object.freeze({preflight,sample});
+const $=id=>document.getElementById(id);
+let ticket=0,last=null; const clear=()=>{ticket++;last=null;$('pfResult').hidden=true;$('pfAlert').textContent='';$('pfDownload').disabled=true;};
+function show(r, source){last=r;$('pfResult').hidden=false;$('pfDownload').disabled=false;$('pfTitle').textContent={valid:'Учебный контроль пройден',invalid:'Найдены ошибки — не подтверждено',unconfirmed:'Есть непроверенные правила'}[r.status];$('pfTitle').dataset.status=r.status;$('pfSummary').textContent=`${source} · профиль ${r.profile} · строк ${r.rows} · ошибок ${r.counts.error} · непроверенных правил ${r.counts.unknown} · итог ${r.computedTotal??'не вычислен'}`;const tb=$('pfIssues');tb.replaceChildren();if(!r.issues.length){const tr=tb.insertRow();tr.insertCell().textContent='Нет несоответствий в пределах учебного профиля.';return;}for(const x of r.issues){const tr=tb.insertRow();[x.level==='error'?'Ошибка':'Неизвестно',x.path,x.message,x.actual||'—',x.expected||'—',x.ruleSource].forEach((t,i)=>{const td=tr.insertCell();td.textContent=t;td.dataset.label=['Статус','Поле','Причина','Получено','Ожидание','Правило'][i];});}}
+$('pfVersion').addEventListener('change',clear);
+for(const v of ['valid','error','unknown'])$('pf'+v).onclick=()=>{clear();const p=$('pfVersion').value;show(preflight(sample(p,v),p),'Синтетический пример');};
+$('pfFile').onchange=async e=>{const f=e.target.files[0];clear();e.target.value='';if(!f)return;const t=ticket,p=$('pfVersion').value;if(f.size>MAX_BYTES){$('pfAlert').textContent='Лимит 1 МБ. Файл не читался.';return;}try{const bytes=await f.arrayBuffer();if(t!==ticket)return;const s=new TextDecoder('utf-8',{fatal:true}).decode(bytes);show(preflight(s,p),'Локальный файл');}catch(e){if(t===ticket)$('pfAlert').textContent='Файл не является корректным UTF-8 или не может быть прочитан.';}};
+$('pfDownload').onclick=()=>{if(!last)return;const blob=new Blob([JSON.stringify(last,null,2)],{type:'application/json'}),u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='CARDINAL-Preflight-Report.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000);};
+$('pfReset').onclick=()=>{clear();$('pfFile').value='';};
+})();
+</script></html>
